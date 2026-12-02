@@ -10,7 +10,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-INV_DIR = Path(__file__).resolve().parents[1]
+INV_DIR = Path(__file__).resolve().parents[2]
 SQL_FILES = ["tablas_item_182679.sql", "uom_functions_182679.sql"]
 SCHEMA = "erp_test_182679"
 DB_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/postgres")
