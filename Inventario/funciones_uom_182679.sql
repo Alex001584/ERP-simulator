@@ -201,7 +201,7 @@ BEGIN
      WHERE i.codigo = NEW.item_code AND c.udm_codigo = NEW.uom_code
   ) THEN
     RAISE EXCEPTION 'InvalidUoM'
-      USING DETAIL = format('La unidad %L no pertenece al grupo del artículo %L.', @@LINE_UOM@@, NEW.item_code),
+      USING DETAIL = format('La unidad %L no pertenece al grupo del artículo %L.', NEW.uom_code, NEW.item_code),
             ERRCODE = '22023';
   END IF;
   RETURN NEW;

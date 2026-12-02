@@ -5,6 +5,7 @@ Las pruebas crean un schema desechable y cada prueba corre en una
 transacción que se revierte al terminar.
 """
 import os
+import re
 from pathlib import Path
 
 import psycopg
@@ -24,20 +25,22 @@ def schema():
         c.execute(f"CREATE SCHEMA {SCHEMA}")
         c.execute(f"SET search_path TO {SCHEMA}")
         for name in SQL_FILES:
-            c.execute((INV_DIR / name).read_text(encoding="utf-8"))
-        # Diagnóstico: falla con un mensaje claro si los .sql cargados no crean lo esperado
-        tablas = {r[0] for r in c.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = %s", (SCHEMA,))}
-        funcs = {r[0] for r in c.execute(
-            "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-            "WHERE n.nspname = %s", (SCHEMA,))}
-        if not {"udm", "udm_conversiones", "item"} <= tablas or "fn_convert_uom" not in funcs:
-            raise RuntimeError(
-                f"Los .sql cargados desde {INV_DIR} no crean el modelo esperado.\n"
-                f"  Archivos: {SQL_FILES}\n  Tablas creadas: {sorted(tablas)}\n"
-                f"  Funciones creadas: {sorted(funcs)}\n"
-                "  Revisa que tablas_item_182679.sql / funciones_uom_182679.sql sean la versión con "
-                "udm, udm_conversiones, unidad_base.")
+            texto = (INV_DIR / name).read_text(encoding="utf-8")
+            try:
+                c.execute(texto)
+            except psycopg.Error as exc:
+                declaradas = re.findall(r"CREATE TABLE(?: IF NOT EXISTS)?\s+(\w+)", texto, re.I)
+                creadas = sorted(r[0] for r in c.execute(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = %s", (SCHEMA,)))
+                raise RuntimeError(
+                    f"Falló al cargar {INV_DIR / name}\n  Error: {exc}\n"
+                    f"  Tablas que declara ese archivo: {declaradas}\n"
+                    f"  Tablas existentes en {SCHEMA}: {creadas}\n"
+                    "  Si 'existentes' trae uom_group/uom_conversion, en el repo quedó la versión "
+                    "vieja de tablas_item_182679.sql (debe crear udm y udm_conversiones).") from exc
+            tablas = sorted(r[0] for r in c.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname = %s", (SCHEMA,)))
+            print(f"[conftest] {name} cargado. Tablas: {tablas}")
     yield
     with psycopg.connect(DB_URL, autocommit=True) as c:
         c.execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")
