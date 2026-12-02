@@ -1,0 +1,73 @@
+name: Agente de procedimientos transaccionales (184661)
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    services:
+      neo4j:
+        image: neo4j:5.26-community
+        env:
+          NEO4J_AUTH: neo4j/password
+        ports:
+          - 7687:7687
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd="mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: erpdb
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: erp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MONGO_HOST: localhost
+      MONGO_PORT: 27017
+      PGHOST: localhost
+      PGPORT: 5432
+      PGDATABASE: erpdb
+      PGUSER: erp
+      PGPASSWORD: erp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install neo4j pymongo
+
+      - name: Instalar cliente de PostgreSQL
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      - name: SQL - Crear esquema, vistas, triggers y procedimientos
+        run: psql -v ON_ERROR_STOP=1 -f Integridad_de_las_transacciones/184661_esquema_transaccional.sql
+
+      - name: SQL - Pruebas de los procedimientos transaccionales
+        run: psql -v ON_ERROR_STOP=1 -f Integridad_de_las_transacciones/184661_pruebas_transaccionales.sql
+
+      - name: SQL - Consultas para los agentes
+        run: psql -v ON_ERROR_STOP=1 -f Integridad_de_las_transacciones/184661_consultas.sql
+
+      - name: Agente transaccional en Neo4j
+        run: python Integridad_de_las_transacciones/agente_transacciones_184661.py
+
+      - name: Consultas Cypher del Knowledge Graph
+        run: python Integridad_de_las_transacciones/ejecutar_consultas_cypher_184661.py Integridad_de_las_transacciones/184661_consultas_integridad.cypher
+
+      - name: Cargar eventos JSON en MongoDB
+        run: python Integridad_de_las_transacciones/cargar_eventos_mongo_184661.py Integridad_de_las_transacciones
