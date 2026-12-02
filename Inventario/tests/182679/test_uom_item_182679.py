@@ -148,3 +148,30 @@ def test_calidad_estandar_sin_costo(conn, make_group, make_item):
         "SELECT codigo FROM item WHERE metodo_contable = 'ESTANDAR' AND costo_estandar = 0"
     ).fetchall()
     assert rows == [("E1",)]
+
+
+# ------------------------------------------------------------------------- vistas
+def test_vista_equivalencias(conn, a1):
+    rows = conn.execute(
+        "SELECT equivalencia FROM v_item_equivalencias WHERE codigo = 'A1' ORDER BY factor_a_base DESC"
+    ).fetchall()
+    assert [r[0] for r in rows] == ["1 CAJA = 50 PZA", "1 DOCENA = 12 PZA", "1 PZA = 1 PZA"]
+
+
+def test_vista_activos_y_trazabilidad(conn, make_group, make_item):
+    gid = make_group()
+    make_item("L1", gid, es_por_lotes=True)
+    make_item("S1", gid, es_por_serie=True)
+    make_item("N1", gid)
+    make_item("X1", gid, activo=False)
+    rows = dict(conn.execute("SELECT codigo, trazabilidad FROM v_item_activos").fetchall())
+    assert rows == {"L1": "LOTE", "S1": "SERIE", "N1": "NINGUNA"}
+
+
+def test_vista_calidad_de_datos(conn, make_group, make_item):
+    gid = make_group()  # grupo con solo unidad base
+    make_item("E1", gid, metodo_contable="ESTANDAR", costo_estandar=0)
+    rows = set(conn.execute("SELECT referencia, problema FROM v_calidad_datos_item").fetchall())
+    assert ("E1", "ESTANDAR_SIN_COSTO_ESTANDAR") in rows
+    assert ("Piezas y cajas", "GRUPO_SIN_CONVERSIONES") in rows
+    assert ("Piezas y cajas", "GRUPO_SIN_ARTICULOS") not in rows
