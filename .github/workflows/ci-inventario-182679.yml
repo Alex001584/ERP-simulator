@@ -31,7 +31,7 @@ jobs:
       - name: Ejecutar pruebas
         run: |
           mkdir -p Inventario/docs/182679/evidencias
-          pytest Inventario/tests/182679 -v --junitxml=Inventario/docs/182679/evidencias/resultados_pytest.xml \
+          pytest Inventario/ -v --junitxml=Inventario/docs/182679/evidencias/resultados_pytest.xml \
             | tee Inventario/docs/182679/evidencias/salida_pytest.txt
       - uses: actions/upload-artifact@v4
         if: always()
